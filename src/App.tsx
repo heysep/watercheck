@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AD_GROUP_ID } from './ads/config';
+import { bumpInterstitial } from './ads/interstitial';
 import { BannerAd } from './ads/BannerAd';
 import { CupGauge } from './components/CupGauge';
 import {
@@ -60,7 +61,10 @@ export function App() {
 
   const recommended = recommendedCups(Number(weightInput));
 
-  const drink = () => setState((s) => ({ ...s, logs: addCup(s.logs, todayKey) }));
+  const drink = () => {
+    setState((s) => ({ ...s, logs: addCup(s.logs, todayKey) }));
+    bumpInterstitial(5);
+  };
   const undo = () => setState((s) => ({ ...s, logs: removeCup(s.logs, todayKey) }));
   const setGoal = (n: number) => setState((s) => ({ ...s, goalCups: clampGoal(n) }));
   const applyRecommended = () => {
