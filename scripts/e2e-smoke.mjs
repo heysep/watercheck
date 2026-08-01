@@ -47,7 +47,7 @@ try {
   await click('[aria-label="목표 늘리기"]'); await wait(150);
   ok((await text()).includes('2 / 9잔'), '목표 늘리기 (9잔)');
   // 손상 localStorage 내성
-  await page.evaluate(() => localStorage.setItem('watercheck.state.v1', '{corrupt!!'));
+  await page.evaluate(() => localStorage.setItem('mywatercheck.state.v1', '{corrupt!!'));
   await page.reload({ waitUntil: 'networkidle0' });
   ok((await text()).includes('0 / 8잔'), '손상 localStorage → 기본 상태 복구');
   const t = await text();

@@ -24,7 +24,7 @@ try {
     const logs = {};
     for (let i = 1; i <= 6; i++) { const d = new Date(); d.setDate(d.getDate() - i); logs[k(d)] = 8; }
     logs[k(new Date())] = 5;
-    localStorage.setItem('watercheck.state.v1', JSON.stringify({ goalCups: 8, weightKg: null, logs }));
+    localStorage.setItem('mywatercheck.state.v1', JSON.stringify({ goalCups: 8, weightKg: null, logs }));
   });
   const copy = (title, sub) => page.evaluate(({ title, sub }) => {
     document.querySelector('.shot-copy')?.remove();
