@@ -318,12 +318,13 @@ export function App() {
         }}
       />
 
-      <BannerAd adGroupId={AD_GROUP_ID} />
-
       <p className="disclaimer">
         권장 수분량은 일반적인 계산식(체중×30ml)에 따른 참고용 수치예요. 의학적 조언이 아니며,
         건강 상태에 따라 적정량은 다를 수 있어요. 기록은 이 기기에만 저장돼요.
       </p>
+
+      {/* 배너는 sticky라 마지막에 와야 화면 하단에 붙는다 */}
+      <BannerAd adGroupId={AD_GROUP_ID} />
     </div>
   );
 }

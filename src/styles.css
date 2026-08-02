@@ -19,7 +19,7 @@ body {
 button { font-family: inherit; border: none; background: none; cursor: pointer; color: inherit; }
 button:disabled { opacity: 0.4; cursor: default; }
 
-.app { max-width: 480px; margin: 0 auto; padding: 28px 20px 40px; display: flex; flex-direction: column; gap: 16px; }
+.app { max-width: 480px; margin: 0 auto; min-height: 100dvh; padding: 28px 20px 0; display: flex; flex-direction: column; gap: 16px; }
 .hdr-title { font-size: 22px; font-weight: 800; }
 .hdr-sub { font-size: 14px; color: var(--sub); margin-top: 4px; }
 
@@ -148,13 +148,27 @@ button:disabled { opacity: 0.4; cursor: default; }
 .backup-msg { font-size: 13px; color: var(--blue-deep); font-weight: 600; }
 .backup-warn { font-size: 12px; color: #a5763f; }
 
-.ad-banner { display: flex; flex-direction: column; gap: 4px; }
+.ad-banner {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  /* .app의 좌우 패딩 20px을 상쇄해 화면 끝까지 채운다 */
+  /* flex 컨테이너의 남는 공간을 밀어 짧은 화면에서도 하단에 붙인다 (sticky는 아래로 밀어주지 않는다) */
+  margin: auto -20px 0;
+  padding: 6px 20px calc(6px + env(safe-area-inset-bottom, 0px));
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
 .ad-banner-label { font-size: 11px; color: var(--sub); }
 
-.disclaimer { font-size: 12px; color: #8ba4ad; line-height: 1.6; }
+/* .app의 padding-bottom을 0으로 내렸으므로(sticky 클램프 방지) 하단 여백은 여기서 준다 */
+.disclaimer { margin-bottom: 40px; font-size: 12px; color: #8ba4ad; line-height: 1.6; }
 
 @media (max-width: 340px) {
-  .app { padding: 20px 12px 32px; }
+  .app { padding: 20px 12px 0; }
+  .disclaimer { margin-bottom: 32px; }
+  .ad-banner { margin-left: -12px; margin-right: -12px; padding-left: 12px; padding-right: 12px; }
   .stat-num { font-size: 17px; }
   .stat-label { font-size: 11px; }
   .wk-bars { height: 110px; gap: 4px; }
