@@ -70,6 +70,44 @@ export function IconTarget({ size = 24 }: { size?: number }) {
   );
 }
 
+export function IconChart({ size = 24 }: { size?: number }) {
+  return (
+    <svg {...P} width={size} height={size} aria-hidden>
+      <path d="M4 20V4" />
+      <path d="M4 20h16" />
+      <path d="M8.5 20v-6M13 20V9M17.5 20v-8.5" />
+    </svg>
+  );
+}
+
+export function IconDownload({ size = 24 }: { size?: number }) {
+  return (
+    <svg {...P} width={size} height={size} aria-hidden>
+      <path d="M12 4v10.5" />
+      <path d="M8 11l4 4 4-4" />
+      <path d="M4.5 19.5h15" />
+    </svg>
+  );
+}
+
+export function IconArrowUp({ size = 24 }: { size?: number }) {
+  return (
+    <svg {...P} width={size} height={size} aria-hidden>
+      <path d="M12 19V5" />
+      <path d="M6.5 10.5 12 5l5.5 5.5" />
+    </svg>
+  );
+}
+
+export function IconArrowDown({ size = 24 }: { size?: number }) {
+  return (
+    <svg {...P} width={size} height={size} aria-hidden>
+      <path d="M12 5v14" />
+      <path d="M6.5 13.5 12 19l5.5-5.5" />
+    </svg>
+  );
+}
+
 export function IconScale({ size = 24 }: { size?: number }) {
   return (
     <svg {...P} width={size} height={size} aria-hidden>

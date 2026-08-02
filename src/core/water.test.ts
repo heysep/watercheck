@@ -12,7 +12,12 @@ import {
   prevDateKey,
   recommendedCups,
   removeCup,
+  lastNDays,
+  progressPercent,
+  setCups,
   streak,
+  weekStats,
+  deltaVsYesterday,
 } from './water';
 
 describe('dateKey / prevDateKey — 자정·월·년 경계', () => {
@@ -136,5 +141,56 @@ describe('fillRatio / isAchieved', () => {
   it('목표 도달 판정', () => {
     expect(isAchieved({ k: 8 }, 'k', 8)).toBe(true);
     expect(isAchieved({ k: 7 }, 'k', 8)).toBe(false);
+  });
+});
+
+describe('goalFor / streak — 목표를 바꿔도 과거 달성은 유지', () => {
+  const day = (n: number) => `2026-08-${String(n).padStart(2, '0')}`;
+  it('기록 당시 목표가 남아 있으면 현재 목표가 아니라 그 값으로 판정한다', () => {
+    const logs = { [day(1)]: 8, [day(2)]: 8, [day(3)]: 8 };
+    const goals = { [day(1)]: 8, [day(2)]: 8, [day(3)]: 8 };
+    // 목표를 8 → 12로 올려도 과거 3일 스트릭은 그대로
+    expect(streak(logs, 12, day(3), goals)).toBe(3);
+    // 기록 당시 목표가 없으면(구버전 데이터) 현재 목표로 판정
+    expect(streak(logs, 12, day(3))).toBe(0);
+  });
+  it('달력 상태도 그날 목표 기준으로 계산된다', () => {
+    const logs = { '2026-08-01': 8 };
+    const goals = { '2026-08-01': 8 };
+    expect(monthStatuses(logs, 12, 2026, 8, goals)[0]).toBe('achieved');
+    expect(monthStatuses(logs, 12, 2026, 8)[0]).toBe('partial');
+  });
+});
+
+describe('setCups — 지난 기록 수정·삭제', () => {
+  it('값을 바꾸고 0이면 기록을 지운다', () => {
+    const logs = { '2026-08-01': 5 };
+    expect(setCups(logs, '2026-08-01', 3)['2026-08-01']).toBe(3);
+    expect('2026-08-01' in setCups(logs, '2026-08-01', 0)).toBe(false);
+    expect(setCups(logs, '2026-08-01', -2)['2026-08-01']).toBeUndefined();
+    expect(setCups(logs, '2026-08-01', 999)['2026-08-01']).toBe(99);
+  });
+});
+
+describe('weekStats / deltaVsYesterday / progressPercent', () => {
+  it('최근 7일은 오늘로 끝나고 달성일·평균을 센다', () => {
+    const logs = { '2026-08-02': 8, '2026-08-01': 4 };
+    const w = weekStats(logs, 8, '2026-08-02');
+    expect(w.keys.length).toBe(7);
+    expect(w.keys[6]).toBe('2026-08-02');
+    expect(w.keys[0]).toBe('2026-07-27');
+    expect(w.achievedDays).toBe(1);
+    expect(w.avgCups).toBe(Math.round((12 / 7) * 10) / 10);
+    expect(w.ratePercent).toBe(Math.round((1 / 7) * 100));
+  });
+  it('어제 대비 증감과 달성률', () => {
+    const logs = { '2026-08-02': 6, '2026-08-01': 4 };
+    expect(deltaVsYesterday(logs, '2026-08-02')).toBe(2);
+    expect(deltaVsYesterday({}, '2026-08-02')).toBe(0);
+    expect(progressPercent(4, 8)).toBe(50);
+    expect(progressPercent(20, 8)).toBe(100);
+  });
+  it('lastNDays는 월 경계를 넘어 이어진다', () => {
+    expect(lastNDays('2026-08-01', 3)).toEqual(['2026-07-30', '2026-07-31', '2026-08-01']);
   });
 });

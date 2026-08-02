@@ -2,9 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { AD_GROUP_ID } from './ads/config';
 import { bumpInterstitial } from './ads/interstitial';
 import { BannerAd } from './ads/BannerAd';
+import { BackupPanel } from './components/BackupPanel';
 import { CupGauge } from './components/CupGauge';
+import { WeekBars } from './components/WeekBars';
 import {
+  IconArrowDown,
+  IconArrowUp,
   IconCalendar,
+  IconChart,
   IconDroplet,
   IconFlame,
   IconMinus,
@@ -19,21 +24,31 @@ import {
   CUP_ML,
   cupsOf,
   dateKey,
+  deltaVsYesterday,
+  goalFor,
   isAchieved,
   monthAchievedCount,
   monthStatuses,
+  progressPercent,
   recommendedCups,
   removeCup,
+  setCups,
   streak,
+  weekStats,
 } from './core/water';
-import { loadState, saveState, type AppState } from './storage';
+import { exportState, importState, loadState, saveState, type AppState } from './storage';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 export function App() {
   const [state, setState] = useState<AppState>(() => loadState());
   const [todayKey, setTodayKey] = useState(() => dateKey(new Date()));
-  const [weightInput, setWeightInput] = useState('');
+  // 저장된 체중이 있으면 미리 채워 둔다 — 열자마자 권장량이 보이게
+  const [weightInput, setWeightInput] = useState(() => {
+    const w = loadState().weightKg;
+    return w === null ? '' : String(w);
+  });
+  const [editKey, setEditKey] = useState<string | null>(null);
 
   // 자정 넘김 감지 — 날짜가 바뀌면 오늘 잔 수는 0부터, 기록은 보존
   useEffect(() => {
@@ -47,23 +62,37 @@ export function App() {
   useEffect(() => saveState(state), [state]);
 
   const cups = cupsOf(state.logs, todayKey);
-  const achieved = isAchieved(state.logs, todayKey, state.goalCups);
-  const streakDays = streak(state.logs, state.goalCups, todayKey);
+  const todayGoal = goalFor(todayKey, state.goalCups, state.dayGoals);
+  const achieved = isAchieved(state.logs, todayKey, state.goalCups, state.dayGoals);
+  const streakDays = streak(state.logs, state.goalCups, todayKey, state.dayGoals);
+  const percent = progressPercent(cups, todayGoal);
+  const remain = Math.max(0, todayGoal - cups);
+  const delta = deltaVsYesterday(state.logs, todayKey);
+  const week = useMemo(
+    () => weekStats(state.logs, state.goalCups, todayKey, state.dayGoals),
+    [state.logs, state.goalCups, state.dayGoals, todayKey]
+  );
 
   const now = useMemo(() => {
     const [y, m] = todayKey.split('-').map(Number);
     return { year: y, month: m };
   }, [todayKey]);
-  const statuses = monthStatuses(state.logs, state.goalCups, now.year, now.month);
-  const achievedCount = monthAchievedCount(state.logs, state.goalCups, now.year, now.month);
+  const statuses = monthStatuses(state.logs, state.goalCups, now.year, now.month, state.dayGoals);
+  const achievedCount = monthAchievedCount(state.logs, state.goalCups, now.year, now.month, state.dayGoals);
   const firstDow = new Date(now.year, now.month - 1, 1).getDay();
   const todayDate = Number(todayKey.slice(8));
 
   const recommended = recommendedCups(Number(weightInput));
 
   const drink = () => {
-    setState((s) => ({ ...s, logs: addCup(s.logs, todayKey) }));
-    bumpInterstitial(5);
+    setState((s) => ({
+      ...s,
+      logs: addCup(s.logs, todayKey),
+      // 그날 목표를 함께 남긴다 — 나중에 목표를 바꿔도 과거 달성이 취소되지 않게
+      dayGoals: { ...s.dayGoals, [todayKey]: s.dayGoals[todayKey] ?? s.goalCups },
+    }));
+    // 광고는 오늘 목표를 채운 순간(자연스러운 마무리 지점)에만, 세션당 1회
+    if (cups < todayGoal && cups + 1 >= todayGoal) bumpInterstitial(1);
   };
   const undo = () => setState((s) => ({ ...s, logs: removeCup(s.logs, todayKey) }));
   const setGoal = (n: number) => setState((s) => ({ ...s, goalCups: clampGoal(n) }));
@@ -71,6 +100,16 @@ export function App() {
     if (recommended === null) return;
     setState((s) => ({ ...s, goalCups: recommended, weightKg: Number(weightInput) }));
   };
+
+  const editDay = (key: string, next: number) =>
+    setState((s) => ({
+      ...s,
+      logs: setCups(s.logs, key, next),
+      dayGoals: next > 0 ? { ...s.dayGoals, [key]: s.dayGoals[key] ?? s.goalCups } : s.dayGoals,
+    }));
+
+  const editCups = editKey === null ? 0 : cupsOf(state.logs, editKey);
+  const yesterdayCups = cupsOf(state.logs, week.keys[5]);
 
   return (
     <div className="app">
@@ -80,19 +119,38 @@ export function App() {
       </header>
 
       <section className="panel gauge-panel">
-        <CupGauge cups={cups} goal={state.goalCups} />
+        <CupGauge cups={cups} goal={todayGoal} />
         <p className="count-line">
           <strong className="count-big">{cups}</strong>
-          <span className="count-goal"> / {state.goalCups}잔</span>
+          <span className="count-goal"> / {todayGoal}잔</span>
         </p>
         <p className="count-sub">
-          {cups * CUP_ML}ml / {state.goalCups * CUP_ML}ml · 한 잔 {CUP_ML}ml
+          {(cups * CUP_ML).toLocaleString('ko-KR')}ml / {(todayGoal * CUP_ML).toLocaleString('ko-KR')}ml · 한 잔{' '}
+          {CUP_ML}ml
         </p>
-        {achieved && (
+        <div className="today-bar">
+          <div className="today-fill" style={{ width: `${percent}%` }} />
+        </div>
+        {achieved ? (
           <p className="badge-done">
-            <IconDroplet size={16} /> 오늘 목표 달성!
+            <IconDroplet size={16} /> 오늘 목표 달성 · {percent}%
+          </p>
+        ) : (
+          <p className="today-line">
+            <strong className="today-pct">{percent}%</strong>
+            <span className="today-remain"> · {remain}잔 남았어요</span>
           </p>
         )}
+        <p className="delta-line">
+          {delta === 0 ? (
+            <span className="delta-flat">어제와 같아요 ({yesterdayCups}잔)</span>
+          ) : (
+            <span className={delta > 0 ? 'delta-up' : 'delta-down'}>
+              {delta > 0 ? <IconArrowUp size={14} /> : <IconArrowDown size={14} />}
+              어제보다 {Math.abs(delta)}잔 {delta > 0 ? '더' : '덜'} 마셨어요
+            </span>
+          )}
+        </p>
         <button type="button" className="drink-btn" onClick={drink}>
           <IconPlus size={22} /> 물 한 잔 마셨어요
         </button>
@@ -108,10 +166,22 @@ export function App() {
           <span className="stat-label">연속 달성</span>
         </div>
         <div className="stat">
+          <span className="stat-icon"><IconChart /></span>
+          <strong className="stat-num">{week.ratePercent}%</strong>
+          <span className="stat-label">이번 주 달성률</span>
+        </div>
+        <div className="stat">
           <span className="stat-icon"><IconCalendar /></span>
           <strong className="stat-num">{achievedCount}일</strong>
           <span className="stat-label">이번 달 달성</span>
         </div>
+      </section>
+
+      <section className="panel">
+        <h2 className="sec-title">
+          <IconChart size={18} /> 최근 7일
+        </h2>
+        <WeekBars stats={week} goal={todayGoal} />
       </section>
 
       <section className="panel">
@@ -125,20 +195,72 @@ export function App() {
           {Array.from({ length: firstDow }, (_, i) => (
             <span key={`b${i}`} />
           ))}
-          {statuses.map((s, i) => (
-            <span
-              key={i}
-              className={`cal-day cal-${s}${i + 1 === todayDate ? ' cal-today' : ''}`}
-            >
-              {i + 1}
-            </span>
-          ))}
+          {statuses.map((s, i) => {
+            const key = `${now.year}-${String(now.month).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`;
+            const future = i + 1 > todayDate;
+            return (
+              <button
+                key={key}
+                type="button"
+                disabled={future}
+                onClick={() => setEditKey(editKey === key ? null : key)}
+                className={`cal-day cal-${s}${i + 1 === todayDate ? ' cal-today' : ''}${
+                  editKey === key ? ' cal-editing' : ''
+                }`}
+                aria-label={`${now.month}월 ${i + 1}일 기록 수정`}
+              >
+                {i + 1}
+              </button>
+            );
+          })}
         </div>
         <p className="cal-legend">
           <span className="dot dot-achieved" /> 달성
           <span className="dot dot-partial" /> 일부
           <span className="dot dot-none" /> 없음
         </p>
+        {editKey === null ? (
+          <p className="cal-hint">날짜를 누르면 지난 기록을 고칠 수 있어요.</p>
+        ) : (
+          <div className="edit-box">
+            <span className="edit-date">
+              {Number(editKey.slice(5, 7))}월 {Number(editKey.slice(8))}일
+            </span>
+            <div className="goal-row">
+              <button
+                type="button"
+                className="step-btn"
+                onClick={() => editDay(editKey, editCups - 1)}
+                disabled={editCups === 0}
+                aria-label="한 잔 줄이기"
+              >
+                <IconMinus size={20} />
+              </button>
+              <span className="goal-val">{editCups}잔</span>
+              <button
+                type="button"
+                className="step-btn"
+                onClick={() => editDay(editKey, editCups + 1)}
+                aria-label="한 잔 늘리기"
+              >
+                <IconPlus size={20} />
+              </button>
+            </div>
+            <div className="backup-row">
+              <button
+                type="button"
+                className="ghost-btn"
+                onClick={() => editDay(editKey, 0)}
+                disabled={editCups === 0}
+              >
+                이 날 기록 삭제
+              </button>
+              <button type="button" className="ghost-btn" onClick={() => setEditKey(null)}>
+                닫기
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="panel">
@@ -149,11 +271,14 @@ export function App() {
           <button type="button" className="step-btn" onClick={() => setGoal(state.goalCups - 1)} aria-label="목표 줄이기">
             <IconMinus size={20} />
           </button>
-          <span className="goal-val">{state.goalCups}잔 ({state.goalCups * CUP_ML}ml)</span>
+          <span className="goal-val">
+            {state.goalCups}잔 ({(state.goalCups * CUP_ML).toLocaleString('ko-KR')}ml)
+          </span>
           <button type="button" className="step-btn" onClick={() => setGoal(state.goalCups + 1)} aria-label="목표 늘리기">
             <IconPlus size={20} />
           </button>
         </div>
+        <p className="cal-hint">목표를 바꿔도 지난 달성 기록은 그대로 남아요.</p>
         <div className="weight-box">
           <label className="field-label" htmlFor="weight">
             <IconScale size={16} /> 체중으로 권장량 계산 (체중×30ml)
@@ -175,10 +300,23 @@ export function App() {
             </button>
           </div>
           {recommended !== null && (
-            <p className="weight-hint">권장 목표: 하루 {recommended}잔 ({recommended * CUP_ML}ml)</p>
+            <p className="weight-hint">
+              권장 목표: 하루 {recommended}잔 ({(recommended * CUP_ML).toLocaleString('ko-KR')}ml)
+            </p>
           )}
         </div>
       </section>
+
+      <BackupPanel
+        makeBackup={() => exportState(state)}
+        restore={(text) => {
+          const next = importState(text);
+          if (next === null) return false;
+          setState(next);
+          setWeightInput(next.weightKg === null ? '' : String(next.weightKg));
+          return true;
+        }}
+      />
 
       <BannerAd adGroupId={AD_GROUP_ID} />
 
