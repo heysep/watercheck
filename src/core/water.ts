@@ -187,3 +187,86 @@ export function fillRatio(cups: number, goal: number): number {
   if (goal <= 0) return 0;
   return Math.min(1, Math.max(0, cups / goal));
 }
+
+// ---------- 전체 기록 요약 (리워드 보너스용) ----------
+
+/** 날짜키 → 요일 인덱스 (0=일). */
+export function weekdayOf(key: string): number {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d).getDay();
+}
+
+export interface WeekdayAverage {
+  /** 0=일 ~ 6=토 */
+  weekday: number;
+  /** 그 요일에 기록이 있는 날 수 */
+  days: number;
+  /** 그 요일 하루 평균 잔 수 (소수 1자리). 기록이 없으면 0 */
+  avgCups: number;
+}
+
+export interface LogSummary {
+  /** 한 잔이라도 기록한 날 수 */
+  recordedDays: number;
+  /** 누적 잔 수 */
+  totalCups: number;
+  /** 누적 용량(ml) */
+  totalMl: number;
+  /** 지금까지 가장 길었던 연속 달성 일수 */
+  bestStreak: number;
+  /** 요일별 평균 (일~토 순, 7개 고정) */
+  weekdays: WeekdayAverage[];
+  /** 가장 많이 마신 하루 */
+  bestDay: { key: string; cups: number } | null;
+}
+
+/**
+ * 저장된 기록 전체를 훑어 요약한다.
+ * 화면에 이미 있는 값(오늘/최근 7일/이번 달)과 달리 "전 기간" 관점의 수치만 담는다.
+ */
+export function summarizeLogs(logs: Logs, goal: number, goals?: DayGoals): LogSummary {
+  const keys = Object.keys(logs).filter((k) => cupsOf(logs, k) > 0).sort();
+  const sums = Array.from({ length: 7 }, () => ({ total: 0, days: 0 }));
+  let totalCups = 0;
+  let bestDay: { key: string; cups: number } | null = null;
+
+  for (const k of keys) {
+    const c = cupsOf(logs, k);
+    totalCups += c;
+    const w = weekdayOf(k);
+    sums[w].total += c;
+    sums[w].days += 1;
+    if (bestDay === null || c > bestDay.cups) bestDay = { key: k, cups: c };
+  }
+
+  // 최장 연속 달성 — 달성한 날 중 "전날이 미달성"인 지점에서만 앞으로 세면 O(n)이다
+  const achieved = new Set(keys.filter((k) => isAchieved(logs, k, goal, goals)));
+  let bestStreak = 0;
+  for (const k of achieved) {
+    if (achieved.has(prevDateKey(k))) continue;
+    let run = 0;
+    let cur = k;
+    while (achieved.has(cur)) {
+      run += 1;
+      const [y, m, d] = cur.split('-').map(Number);
+      cur = dateKey(new Date(y, m - 1, d + 1));
+    }
+    if (run > bestStreak) bestStreak = run;
+  }
+
+  return {
+    recordedDays: keys.length,
+    totalCups,
+    totalMl: totalCups * CUP_ML,
+    bestStreak,
+    weekdays: sums.map((s, weekday) => ({
+      weekday,
+      days: s.days,
+      avgCups: s.days === 0 ? 0 : Math.round((s.total / s.days) * 10) / 10,
+    })),
+    bestDay,
+  };
+}
+
+/** 보너스 리포트를 열어줄 만큼 기록이 쌓였는지. 빈 표에 광고를 태우지 않기 위한 하한. */
+export const BONUS_MIN_DAYS = 5;

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { AD_GROUP_ID } from './ads/config';
 import { bumpInterstitial } from './ads/interstitial';
 import { BannerAd } from './ads/BannerAd';
+import { canShowRewarded, showRewarded } from './ads/rewarded';
+import { BONUS_MIN_DAYS, summarizeLogs } from './core/water';
 import { BackupPanel } from './components/BackupPanel';
 import { CupGauge } from './components/CupGauge';
 import { WeekBars } from './components/WeekBars';
@@ -83,6 +85,20 @@ export function App() {
   const todayDate = Number(todayKey.slice(8));
 
   const recommended = recommendedCups(Number(weightInput));
+
+  // 보너스: 전 기간 기록 요약. 화면의 오늘·최근 7일·이번 달 수치는 그대로 무료다.
+  const [bonus, setBonus] = useState(false);
+  const [bonusLoading, setBonusLoading] = useState(false);
+  const summary = useMemo(
+    () => summarizeLogs(state.logs, state.goalCups, state.dayGoals),
+    [state.logs, state.goalCups, state.dayGoals]
+  );
+  const unlockBonus = () => {
+    if (bonus || bonusLoading) return;
+    setBonusLoading(true);
+    showRewarded({ onReward: () => setBonus(true), onClose: () => setBonusLoading(false) });
+  };
+  const maxWeekdayAvg = Math.max(1, ...summary.weekdays.map((w) => w.avgCups));
 
   const drink = () => {
     setState((s) => ({
@@ -183,6 +199,56 @@ export function App() {
         </h2>
         <WeekBars stats={week} goal={todayGoal} />
       </section>
+
+      {/* 기록이 충분히 쌓인 사용자에게만 — 빈 표를 보여주고 광고를 태우지 않는다 */}
+      {summary.recordedDays >= BONUS_MIN_DAYS && canShowRewarded() && !bonus && (
+        <button type="button" className="bonus-cta" onClick={unlockBonus} disabled={bonusLoading}>
+          {bonusLoading ? '광고 확인 중' : `광고 보고 전체 기록 리포트 보기 (${summary.recordedDays}일치)`}
+        </button>
+      )}
+      {bonus && (
+        <section className="panel">
+          <h2 className="sec-title">
+            <IconChart size={18} /> 전체 기록 리포트
+          </h2>
+          <div className="stat-row">
+            <div className="stat">
+              <strong className="stat-num">{summary.recordedDays}일</strong>
+              <span className="stat-label">기록한 날</span>
+            </div>
+            <div className="stat">
+              <strong className="stat-num">{(summary.totalMl / 1000).toFixed(1)}L</strong>
+              <span className="stat-label">누적 {summary.totalCups}잔</span>
+            </div>
+            <div className="stat">
+              <strong className="stat-num">{summary.bestStreak}일</strong>
+              <span className="stat-label">최장 연속 달성</span>
+            </div>
+          </div>
+          <p className="bonus-label">요일별 하루 평균</p>
+          <ul className="wd-list">
+            {summary.weekdays.map((w) => (
+              <li key={w.weekday} className="wd-row">
+                <span className="wd-k">{WEEKDAYS[w.weekday]}</span>
+                <span className="wd-track">
+                  <span
+                    className="wd-fill"
+                    style={{ width: `${Math.round((w.avgCups / maxWeekdayAvg) * 100)}%` }}
+                  />
+                </span>
+                <span className="wd-v">{w.days === 0 ? '기록 없음' : `${w.avgCups}잔`}</span>
+              </li>
+            ))}
+          </ul>
+          {summary.bestDay !== null && (
+            <p className="cal-hint">
+              가장 많이 마신 날은 {Number(summary.bestDay.key.slice(5, 7))}월{' '}
+              {Number(summary.bestDay.key.slice(8))}일 {summary.bestDay.cups}잔이에요.
+            </p>
+          )}
+          <p className="cal-hint">기기에 저장된 기록만으로 계산한 값이에요.</p>
+        </section>
+      )}
 
       <section className="panel">
         <h2 className="sec-title">

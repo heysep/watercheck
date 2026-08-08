@@ -194,3 +194,49 @@ describe('weekStats / deltaVsYesterday / progressPercent', () => {
     expect(lastNDays('2026-08-01', 3)).toEqual(['2026-07-30', '2026-07-31', '2026-08-01']);
   });
 });
+
+import { summarizeLogs, weekdayOf } from './water';
+
+describe('summarizeLogs', () => {
+  it('빈 기록이면 0으로 요약한다', () => {
+    const s = summarizeLogs({}, 8);
+    expect(s.recordedDays).toBe(0);
+    expect(s.totalCups).toBe(0);
+    expect(s.bestStreak).toBe(0);
+    expect(s.bestDay).toBeNull();
+    expect(s.weekdays).toHaveLength(7);
+  });
+
+  it('누적 잔 수와 용량, 최다 기록일을 낸다', () => {
+    const s = summarizeLogs({ '2026-08-01': 3, '2026-08-02': 9, '2026-08-04': 0 }, 8);
+    expect(s.recordedDays).toBe(2);
+    expect(s.totalCups).toBe(12);
+    expect(s.totalMl).toBe(12 * 250);
+    expect(s.bestDay).toEqual({ key: '2026-08-02', cups: 9 });
+  });
+
+  it('끊긴 구간을 넘어 가장 긴 연속 달성을 찾는다', () => {
+    const logs = {
+      '2026-07-01': 8,
+      '2026-07-02': 8,
+      '2026-07-04': 8,
+      '2026-07-05': 8,
+      '2026-07-06': 8,
+    };
+    expect(summarizeLogs(logs, 8).bestStreak).toBe(3);
+  });
+
+  it('달 경계를 넘는 연속 달성도 이어서 센다', () => {
+    const logs = { '2026-07-30': 8, '2026-07-31': 8, '2026-08-01': 8 };
+    expect(summarizeLogs(logs, 8).bestStreak).toBe(3);
+  });
+
+  it('요일별 평균은 기록이 있는 날만 나눈다', () => {
+    // 2026-08-03은 월요일
+    expect(weekdayOf('2026-08-03')).toBe(1);
+    const s = summarizeLogs({ '2026-08-03': 4, '2026-08-10': 6 }, 8);
+    const mon = s.weekdays[1];
+    expect(mon.days).toBe(2);
+    expect(mon.avgCups).toBe(5);
+  });
+});
